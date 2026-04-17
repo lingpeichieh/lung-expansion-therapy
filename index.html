@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>肺部擴張治療學習卡</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', 'Noto Sans TC', sans-serif; background-color: #FFFFFF; color: #1F1F1F; overflow-x: hidden; touch-action: manipulation; }
+        .card-container { perspective: 1000px; width: 100%; max-width: 450px; height: 320px; position: relative; }
+        .card-inner {
+            position: relative; width: 100%; height: 100%; text-align: center;
+            transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-style: preserve-3d; cursor: pointer;
+        }
+        .card-inner.is-flipped { transform: rotateY(180deg); }
+        .card-face {
+            position: absolute; width: 100%; height: 100%; backface-visibility: hidden;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 2rem; border-radius: 1.5rem; border: 1px solid #E5E7EB;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.04);
+        }
+        .card-front { background-color: #F9FAFB; }
+        .card-back { background-color: #F0F7FF; transform: rotateY(180deg); color: #1A56DB; }
+        
+        /* 視覺回饋動畫 */
+        .feedback-overlay {
+            position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+            font-size: 8rem; font-weight: bold; z-index: 50; pointer-events: none;
+            opacity: 0; transform: scale(0.5);
+        }
+        .animate-feedback { animation: feedbackPop 0.5s ease-out forwards; }
+        @keyframes feedbackPop {
+            0% { opacity: 0; transform: scale(0.4); }
+            30% { opacity: 0.9; transform: scale(1.1); }
+            100% { opacity: 0; transform: scale(1.3); }
+        }
+
+        .badge {
+            position: absolute; top: 1rem; right: 1rem; width: 28px; height: 28px;
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-size: 12px; font-weight: bold; opacity: 0; transition: all 0.3s;
+        }
+        .badge.show { opacity: 1; }
+        .badge-correct { background-color: #DCFCE7; color: #16A34A; }
+        .badge-wrong { background-color: #FEE2E2; color: #DC2626; }
+        .badge-skipped { background-color: #F3F4F6; color: #6B7280; }
+
+        .btn-circle {
+            width: 64px; height: 64px; border-radius: 50%; display: flex;
+            align-items: center; justify-content: center; transition: all 0.2s;
+            border: 1px solid #E5E7EB; background: white;
+        }
+        .btn-circle:active { transform: scale(0.9); background: #F3F4F6; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between py-10 px-6">
+
+    <div class="w-full max-w-[450px] space-y-4">
+        <div class="flex justify-between items-end">
+            <div>
+                <span id="current-mode" class="text-[10px] font-black text-blue-500 uppercase tracking-widest block mb-1">精進模式</span>
+                <span class="text-2xl font-bold tracking-tighter" id="counter">1 / --</span>
+            </div>
+            <div class="flex gap-1.5">
+                <div class="text-center px-2">
+                    <p class="text-[12px] font-bold text-gray-400 uppercase">學會</p>
+                    <p id="learned-stat" class="font-bold text-green-600">0</p>
+                </div>
+                <div class="text-center px-2 border-l">
+                    <p class="text-[12px] font-bold text-gray-400 uppercase">不熟</p>
+                    <p id="wrong-stat" class="font-bold text-red-600">0</p>
+                </div>
+                <div class="text-center px-2 border-l">
+                    <p class="text-[12px] font-bold text-gray-400 uppercase">跳過</p>
+                    <p id="skip-stat" class="font-bold text-gray-500">0</p>
+                </div>
+            </div>
+        </div>
+        <div class="h-1.5 w-full bg-gray-100 rounded-full overflow-hidden">
+            <div id="progress-fill" class="h-full bg-black transition-all duration-500" style="width: 0%"></div>
+        </div>
+    </div>
+
+    <div class="card-container">
+        <div id="feedback" class="feedback-overlay"></div>
+        <div id="card" class="card-inner">
+            <div class="card-face card-front">
+                <div id="badge-front" class="badge"></div>
+                <span class="text-[12px] font-black text-gray-300 uppercase tracking-widest mb-6">Question</span>
+                <p id="question" class="text-xl font-medium leading-snug text-gray-800 px-4"></p>
+            </div>
+            <div class="card-face card-back">
+                <span class="text-[12px] font-black text-blue-300 uppercase tracking-widest mb-6">Answer</span>
+                <p id="answer" class="text-xl font-bold px-4"></p>
+            </div>
+        </div>
+    </div>
+
+    <div class="w-full max-w-[450px] flex flex-col items-center gap-8">
+        <div class="flex items-center gap-6">
+            <button id="mark-wrong" class="btn-circle shadow-sm">
+                <svg class="w-8 h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+            
+            <button id="mark-skip" class="flex flex-col items-center group">
+                <div class="w-12 h-12 rounded-full border border-gray-200 flex items-center justify-center bg-gray-50 group-active:scale-95 transition-all">
+                    <svg class="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"></path></svg>
+                </div>
+                <span class="text-[12px] font-black text-gray-400 mt-2 tracking-tighter">SKIP</span>
+            </button>
+
+            <button id="mark-correct" class="btn-circle shadow-sm">
+                <svg class="w-8 h-8 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+            </button>
+        </div>
+        
+        <div class="flex gap-4 items-center text-[12px] font-black text-gray-300 uppercase tracking-widest">
+            <button id="prev" class="hover:text-black">PREV</button>
+            <button id="shuffle" class="hover:text-blue-600 border-x px-4">SHUFFLE</button>
+            <button id="restart" class="hover:text-red-500 border-r pr-4">RESET</button>
+            <button id="next" class="hover:text-black">NEXT</button>
+        </div>
+    </div>
+
+    <script>
+        const allData = [
+            ["在上腹部或胸腔手術後，最常見的肺部併發症包含哪些？", "肺塌陷 (atelectasis)、肺炎 (pneumonia) 以及急性呼吸衰竭。"],
+            ["肺部擴張治療 (LET) 的主要目的是透過最大化哪些機制來改善肺功能？", "肺泡招募 (alveolar recruitment) 與呼吸道清除 (airway clearance)。"],
+            ["呼吸治療師在肺部擴張治療中，與醫師照會後應承擔的首要職責為何？", "辨識出可從肺部擴張治療中獲益的患者並建議合適的療法。"],
+            ["肺部擴張治療的常見模式中，哪一種屬於侵入性最低且最基本的動員方式？", "早期病患動員 (early patient mobilization)。"],
+            ["定義：肺部的一個或多個節、葉或全部塌陷且呈無充氣狀態的臨床狀況。", "肺塌陷 (Atelectasis)。"],
+            ["肺塌陷發生後，除了氧合下降導致氣體交換功能異常外，還會增加哪種風險？", "感染風險增加。"],
+            ["肺塌陷在臨床表現上通常具有哪種偏側性特徵？", "單側性 (unilateral)。"],
+            ["肺塌陷最常發生在肺部的哪一個部位？", "基底部 (basal part)。"],
+            ["根據機轉分類，因支氣管阻塞導致肺泡內氣體被吸收而引起的塌陷稱為 _____。", "吸收性肺塌陷 (Resorption atelectasis)"],
+            ["誘發性肺量計 (IS) 的併發症中，若病患出現呼吸頻率過快或出現矛盾呼吸運動，應懷疑為何種狀況？", "疲勞 (Fatigue)。"],
+            ["在使用誘發性肺量計 (IS) 時出現疲勞狀況，其原因可能包含呼吸肌無力或 _____。", "因執行 IS 導致的呼吸功 (WOB) 過高。"],
+            ["針對執行誘發性肺量計 (IS) 產生不適 (Discomfort) 的患者，RT 應確保其已接受何種處置？", "疼痛控制藥物或止痛治療 (pain medication or analgesia)。"],
+            ["肺順應性 (Lung compliance) 的定義公式為何？", "Compliance = ΔV / ΔPtp"],
+            ["執行誘發性肺量計 (IS) 可能導致肺部氣壓傷 (Pulmonary barotrauma) 的前提條件為何？", "病患的肺順應性 (lung compliance) 過高導致肺泡過度擴張。"],
+            ["誘發性肺量計 (IS) 的設備分類中，能直接測量並目視顯示 SMI 期間所達到容積的是哪一類？", "容積導向 (Volume-oriented) 設備。"],
+            ["誘發性肺量計 (IS) 的設備分類中，包含哪些主要類型？", "容積導向 (Volume-oriented) 與流量導向 (Flow-oriented)。"],
+            ["增加肺泡壓力 (Increase alveolar pressure) 的治療主要針對哪類患者？", "通氣能力不足 (inadequate ability to ventilate) 的患者。"],
+            ["間歇性正壓呼吸 (IPPB) 的定義為何？", "對自主呼吸患者透過面罩或咬嘴施加吸氣正壓的治療方式。"],
+            ["間歇性正壓呼吸 (IPPB) 的適應症之一是幫助病患在最小努力下達到何種目標？", "增加潮氣容積 (increase tidal volume)。"],
+            ["哪一項臨床狀況是間歇性正壓呼吸 (IPPB) 的「絕對」禁忌症？", "張力性氣胸 (Tension pneumothorax)。"],
+            ["當顱內壓 (ICP) 高於多少 mmHg 時，應考慮 IPPB 為相對禁忌症？", "15 mmHg"],
+            ["間歇性正壓呼吸 (IPPB) 導致顱內壓 (ICP) 升高的病理生理機轉為何？", "增加胸內壓進而影響腦靜脈回流 (cerebral venous return)。"],
+            ["血流動力學不穩定 (如低血壓) 者執行 IPPB 可能導致血壓下降，其機轉為何？", "胸內壓升高導致心輸出量 (CO) 下降。"],
+            ["間歇性正壓呼吸 (IPPB) 的相對禁忌症中，與食道相關的包含哪些？", "氣管食道瘻管 (TE fistula) 或近期接受過食道手術。"],
+            ["非侵入性正壓通氣 (NIV) 在肺腔擴張後，其吐氣過程主要依賴何種物理特性？", "肺腔組織的彈性回縮。"],
+            ["正壓呼吸道治療 (PAP) 的益處中，除了增加肺泡招募外，對於呼吸功 (WOB) 有何影響？", "降低呼吸功 (WOB)。"],
+            ["正壓呼吸道治療 (PAP) 透過哪些解剖結構來改善肺部的氣體分佈？", "孔恩氏孔 (Pores of Kohn) 與蘭伯特氏管 (Canals of Lambert)。"],
+            ["正壓呼吸道治療 (PAP) 設備中，同時具備正吐氣壓與震盪功能的是哪一種？", "震盪吐氣正壓 (Flutter)。"],
+            ["吐氣正壓治療 (PEP) 的主要適應症為何？", "具有吐氣氣流限制 (expiratory airflow limitation) 與肺塌陷的患者。"],
+            ["執行吐氣正壓治療 (PEP) 時，應警惕哪種常見的併發症？", "過度通氣 (hyperventilation)。"],
+            ["在選擇肺部擴張治療方式時，臨床上最優先考慮的原則為何？", "選擇最安全、最簡單且最有效的方法。"],
+            ["選擇肺擴張治療方案時，需要評估病患的哪些生理指標？", "意識狀態 (Alertness)、肺容積 (VC, IC) 以及分泌物情況。"],
+            ["肺活量 (VC) 與呼吸病理生理學的關係中，正常的數值約為多少？", "65 ml/kg"],
+            ["當病患的肺活量 (VC) 降至多少 ml/kg 以下時，會出現「長嘆機轉受損」並開始低血氧？", "25 ml/kg"],
+            ["當病患的肺活量 (VC) 低於多少 ml/kg 時，臨床特徵為「長嘆消失、肺塌陷與分流」？", "15 ml/kg"],
+            ["當肺活量 (VC) 低於 10 ml/kg 時，患者通常會出現什麼臨床表現？", "通氣不足 (Hypoventilation)。"],
+            ["在 VC 指引金字塔中，建議使用誘發性肺量計 (IS) 以最小化持續性肺塌陷的 VC 範圍約為何？", "25 ml/kg 左右。"],
+            ["哪種肺擴張設備屬於 PEP 與震盪 (oscillation) 的結合？", "Flutter。"],
+            ["CPAP 的全稱為何？", "持續性正壓呼吸道壓力 (Continuous positive airway pressure)。"],
+            ["IPPB 的禁忌症中，活動性 _____ 也是一項重要的考量因素。", "咳血 (Active hemoptysis)"],
+            ["誘導性肺量計 (IS) 常見的併發症中，若病患因術後傷口不敢深呼吸，其原因為 _____。", "疼痛控制不足 (Inadequate pain control)"],
+            ["在 PAP 治療中，降低 WOB 的原因之一是減少了 _____。", "內源性吐氣末正壓 (intrinsic PEEP / auto-PEEP)"],
+            ["在實施 LET 前，辨識病患是否屬於高風險群，主要針對哪些手術類型的病患？", "上腹部 (upper abdomen) 或胸腔 (thorax) 手術。"],
+            ["IPPB 相較於一般的氣霧治療 (aerosol therapy)，在給藥效率上有何評價？", "效率不高 (not efficient)。"],
+            ["在高風險患者中預防肺併發症，哪一種 LET 模式最依賴病患的主動參與和指導？", "誘發性肺量計 (IS)。"],
+            ["肺塌陷導致感染風險增加，其主要原因與哪項功能受損有關？", "呼吸道清除 (airway clearance) 能力下降。"],
+            ["臨床上使用哪種評估指標來決定病患是否具備執行 IS 的足夠吸氣能力？", "吸氣容量 (IC) 或肺活量 (VC)。"],
+            ["壓迫性肺塌陷 (Compression atelectasis) 的典型原因為何？", "外部壓力壓迫肺組織，如胸水或氣胸。"],
+            ["哪種 LET 模式最常用於幫助患者移除過多分泌物且常結合水合治療 (hydration therapy)？", "間歇性正壓呼吸 (IPPB)。"],
+            ["若病患執行 IS 時出現過度通氣 (hyperventilation)，其常見的自覺症狀為何？", "頭暈或手指麻木感。"],
+            ["針對 VC < 15 ml/kg 的患者，若要預防疲勞並協助 CO2 交換，應考慮何種處置？", "正壓通氣輔助 (Positive pressure ventilation)。"],
+            ["正壓通氣輔助在 VC 金字塔中，被建議用於預防哪種電解質或氣體分析異常？", "高碳酸血症 (Hypercapnia)。"],
+            ["HFNC 在肺擴張治療中的全稱為何？", "高流量鼻導管 (High-flow nasal cannula)。"],
+            ["執行 IPPB 時，如果病患感到呼吸急促且心率顯著上升，RT 應首先執行哪項操作？", "停止治療並監測病患生命徵象 (Monitor patient's response)。"],
+            ["誘發性肺量計的指導中，「SMI」代表的技術為何？", "持續性最大吸氣 (Sustained Maximal Inspiration)。"],
+            ["下列何者不屬於 PAP 治療的優點：(A) 招募塌陷肺泡 (B) 增加 WOB (C) 改善氣體分佈？", "(B) 增加 WOB (應為降低 WOB)。"],
+            ["PEP 治療器（如 Threshold PEP）主要在呼吸週期的哪一個階段產生阻力？", "吐氣期 (Exhalation)。"],
+            ["對於神志不清 (Alertness 低) 且分泌物極多的病患，首選的肺擴張治療為何？", "IPPB 或其他正壓治療 (因其不需病患高度配合)。"],
+            ["在臨床實踐中，若 IS 容積持續下降，RT 應如何反應？", "調整治療方案 (adjust the treatment)。"],
+            ["胸腔物理治療 (Chest physical therapy) 通常在病患肺活量 (VC) 降至多少範圍時介入？", "30 ml/kg 左右。"],
+            ["間歇性正壓呼吸 (IPPB) 的治療時間通常為多久？", "短期、週期性的呼吸支持 (short-term breathing support)。"],
+            ["何種狀況會導致內源性 PEEP (intrinsic PEEP) 升高？", "吐氣氣流受阻導致的氣體受困 (Air trapping)。"],
+            ["正壓治療對於清除呼吸道分泌物的幫助，主要是透過增加肺容積來加強哪種機制？", "咳嗽的有效性 (cough effectiveness)。"],
+            ["臨床評估：病患術後出現基底部呼吸音減弱、叩診呈現鈍音，最可能的診斷為何？", "肺塌陷 (Atelectasis)。"],
+            ["定義：肺部因胸內負壓減少而無法正常擴張，屬於肺塌陷的哪種基本病理？", "肺無法正常擴張 (inability to expand)。"],
+            ["使用面罩執行 IPPB 時，需特別注意對哪種併發症的監測（與胃部有關）？", "胃擴張 (Gastric distension)。"],
+            ["對於有氣管食道瘻管的病患，執行 IPPB 可能造成的危害為何？", "氣體進入胃部導致擴張及增加吸入性肺炎風險。"],
+            ["誘發性肺量計中的流量導向設備，通常是透過觀察什麼來判斷吸氣流量？", "小球升起的高度與數量。"],
+            ["為什麼 NIV 能降低感染風險？", "因為它避免了氣管內插管引起的相關感染 (VAP)。"],
+            ["誘導性肺量計 (IS) 的主要目的是誘發病患執行幾次 SMI？", "每小時多次（通常建議每小時 5-10 次）。"],
+            ["在實施 LET 時，RT 應根據病患的反應進行「Modify treatment」，這代表什麼臨床意義？", "動態調整治療參數或更換治療模式。"],
+            ["若病患肺活量低於 5 ml/kg，臨床上通常需要何種介入？", "完全通氣支持 (Full ventilation)。"],
+            ["哪一種設備能提供持續的正壓，讓病患在整個呼吸週期（包含吸氣與吐氣）都維持正壓？", "CPAP。"],
+            ["肺塌陷病理生理中，\"airless\" 是指肺泡處於何種狀態？", "完全沒有空氣且扁塌。"],
+            ["在選擇 LET 時，若病患分泌物極多且咳嗽無力，除了 IS，更應考慮加上哪種治療？", "PEP 治療或 IPPB（用於加強分泌物清除）。"],
+            ["當病患出現支氣管痙攣 (Bronchospasm) 時，執行 IS 的適當處置為何？", "停止 IS 並讓病患休息，必要時諮詢醫師使用支氣管擴張劑。"],
+            ["對於近期接受過食道手術的病患，正壓治療（如 IPPB）可能的風險為何？", "吻合口破裂或氣體滲漏。"],
+            ["IPPB 治療中，「壓力限制」設定的主要目的是什麼？", "達到預設的吸氣壓力後自動切換為吐氣，以確保肺部擴張。"],
+            ["誘導性肺量計 (IS) 對於預防術後併發症的有效性，高度依賴於病患的何種能力？", "吸氣努力程度與依從性。"]
+        ];
+
+        let index = 0;
+        let stats = {}; 
+        let currentQueue = allData.map((d, i) => ({ q: d[0], a: d[1], origIdx: i }));
+
+        const card = document.getElementById('card');
+        const feedback = document.getElementById('feedback');
+        const badgeFront = document.getElementById('badge-front');
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function updateDisplay() {
+            card.classList.remove('is-flipped');
+            setTimeout(() => {
+                const item = currentQueue[index];
+                document.getElementById('question').textContent = item.q;
+                document.getElementById('answer').textContent = item.a;
+                document.getElementById('counter').textContent = `${index + 1} / ${currentQueue.length}`;
+                document.getElementById('progress-fill').style.width = `${((index + 1) / currentQueue.length) * 100}%`;
+                
+                const vals = Object.values(stats);
+                document.getElementById('learned-stat').textContent = vals.filter(v => v === 'learned').length;
+                document.getElementById('wrong-stat').textContent = vals.filter(v => v === 'wrong').length;
+                document.getElementById('skip-stat').textContent = vals.filter(v => v === 'skipped').length;
+
+                const status = stats[item.origIdx];
+                badgeFront.className = 'badge';
+                if (status === 'learned') {
+                    badgeFront.classList.add('badge-correct', 'show');
+                    badgeFront.innerHTML = 'O';
+                } else if (status === 'wrong') {
+                    badgeFront.classList.add('badge-wrong', 'show');
+                    badgeFront.innerHTML = 'X';
+                } else if (status === 'skipped') {
+                    badgeFront.classList.add('badge-skipped', 'show');
+                    badgeFront.innerHTML = '→';
+                }
+            }, 150);
+        }
+
+        function triggerFeedback(type) {
+            let symbol = '';
+            let colorClass = '';
+            
+            if (type === 'learned') { symbol = 'O'; colorClass = 'text-green-500'; }
+            else if (type === 'wrong') { symbol = 'X'; colorClass = 'text-red-500'; }
+            else { symbol = '→'; colorClass = 'text-gray-400'; }
+
+            feedback.textContent = symbol;
+            feedback.className = `feedback-overlay animate-feedback ${colorClass}`;
+            
+            feedback.addEventListener('animationend', () => {
+                feedback.className = 'feedback-overlay';
+            }, { once: true });
+        }
+
+        function mark(type) {
+            const item = currentQueue[index];
+            stats[item.origIdx] = type;
+            triggerFeedback(type);
+            
+            setTimeout(() => {
+                if (index < currentQueue.length - 1) {
+                    index++;
+                    updateDisplay();
+                } else {
+                    finishSession();
+                }
+            }, 450);
+        }
+
+        function finishSession() {
+            const wrongIdxs = currentQueue.filter(d => stats[d.origIdx] === 'wrong').map(d => d.origIdx);
+            const skipIdxs = currentQueue.filter(d => stats[d.origIdx] === 'skipped').map(d => d.origIdx);
+            const needReview = [...new Set([...wrongIdxs, ...skipIdxs])];
+
+            if (needReview.length > 0) {
+                if (confirm(`本輪結束！\n不熟：${wrongIdxs.length} 題\n跳過：${skipIdxs.length} 題\n\n是否對這些題目進行複議？`)) {
+                    currentQueue = needReview.map(i => ({ q: allData[i][0], a: allData[i][1], origIdx: i }));
+                    index = 0;
+                    document.getElementById('current-mode').textContent = "複習模式";
+                    document.getElementById('current-mode').classList.replace('text-blue-500', 'text-red-500');
+                    updateDisplay();
+                    return;
+                }
+            } else {
+                alert("恭喜！全數通過測試！");
+            }
+            resetAll();
+        }
+
+        function resetAll() {
+            stats = {}; index = 0;
+            currentQueue = allData.map((d, i) => ({ q: d[0], a: d[1], origIdx: i }));
+            document.getElementById('current-mode').textContent = "精進模式";
+            document.getElementById('current-mode').classList.replace('text-red-500', 'text-blue-500');
+            updateDisplay();
+        }
+
+        document.getElementById('shuffle').onclick = () => {
+            if (confirm("要打亂題目順序並重新開始嗎？")) {
+                stats = {}; 
+                index = 0;
+                currentQueue = shuffleArray(allData.map((d, i) => ({ q: d[0], a: d[1], origIdx: i })));
+                const modeTag = document.getElementById('current-mode');
+                modeTag.textContent = "隨機模式";
+                modeTag.className = "text-[10px] font-black text-purple-600 uppercase tracking-widest block mb-1";
+                updateDisplay();
+            }
+        };
+
+        card.onclick = () => card.classList.toggle('is-flipped');
+        document.getElementById('mark-correct').onclick = () => mark('learned');
+        document.getElementById('mark-wrong').onclick = () => mark('wrong');
+        document.getElementById('mark-skip').onclick = () => mark('skipped');
+        document.getElementById('next').onclick = () => { if (index < currentQueue.length - 1) { index++; updateDisplay(); } };
+        document.getElementById('prev').onclick = () => { if (index > 0) { index--; updateDisplay(); } };
+        document.getElementById('restart').onclick = () => { if(confirm("確定要重置所有進度嗎？")) resetAll(); };
+
+        updateDisplay();
+    </script>
+</body>
+</html>
